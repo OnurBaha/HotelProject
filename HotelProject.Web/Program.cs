@@ -2,12 +2,14 @@ using HotelProject.Infrastructure.Persistence;
 using HotelProject.Domain.Entities;
 using HotelProject.Infrastructure;
 using HotelProject.Infrastructure.Persistence;
+using HotelProject.Application;
 using HotelProject.Infrastructure.Seeding;
 using Microsoft.AspNetCore.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddApplication();
 
 builder.Services.AddIdentity<AppUser, IdentityRole>(options =>
 {
