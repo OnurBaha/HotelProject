@@ -8,7 +8,11 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IAccessTokenGenerator, CryptoAccessTokenGenerator>();
+
         services.AddScoped<IRoomService, RoomService>();
+        services.AddScoped<IGuestRequestService, GuestRequestService>();
         services.AddScoped<IRequestService, RequestService>();
         return services;
     }

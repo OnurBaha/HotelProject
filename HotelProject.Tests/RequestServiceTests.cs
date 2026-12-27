@@ -4,14 +4,15 @@ using HotelProject.Application.Services;
 using HotelProject.Domain.Enums;
 using HotelProject.Tests.Helpers;
 using Microsoft.EntityFrameworkCore;
-using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace HotelProject.Tests;
 
 public class RequestServiceTests
 {
+    private static RequestService CreateService(TestAppDbContext context, TimeProvider? timeProvider = null)
+        => new(context, timeProvider ?? TimeProvider.System);
+
+    // 1. İş Kuralı: Yeni -> Tamamlandı şeklinde adım atlanamaz
     [Fact]
     public async Task ChangeStatusAsync_ShouldFail_WhenSkippingFromNewToCompleted()
     {
@@ -21,19 +22,16 @@ public class RequestServiceTests
         var request = await db.SeedRequestAsync(room.Id, RequestStatus.New, staff.Id);
 
         using var context = db.CreateContext();
-        var service = new RequestService(context);
+        var service = CreateService(context);
 
         var result = await service.ChangeStatusAsync(
-            request.Id,
-            RequestStatus.Completed,
-            staff.Id,
-            staff.FullName,
-            isAdmin: false);
+            request.Id, RequestStatus.Completed, staff.Id, staff.FullName, isAdmin: false);
 
         Assert.False(result.Succeeded);
-        Assert.Contains("adım atlanamaz", result.ErrorMessage);
+        Assert.Equal(ErrorMessages.InvalidStatusTransition, result.ErrorMessage);
     }
 
+    // 1., 2. ve 6. İş Kuralları: Doğru sıra + sistem tarafından CompletedAt + durum geçmişi kaydı
     [Fact]
     public async Task ChangeStatusAsync_ShouldFollowValidSequence_WriteCompletedAt_AndRecordHistory()
     {
@@ -42,21 +40,27 @@ public class RequestServiceTests
         var staff = await db.SeedUserAsync("ayse@hotel.local", "Ayşe Demir");
         var request = await db.SeedRequestAsync(room.Id, RequestStatus.New, staff.Id);
 
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 27, 10, 0, 0, TimeSpan.Zero));
+
         using var context = db.CreateContext();
-        var service = new RequestService(context);
+        var service = CreateService(context, clock);
 
         var startResult = await service.ChangeStatusAsync(
             request.Id, RequestStatus.InProgress, staff.Id, staff.FullName, isAdmin: false, "Başlandı");
         Assert.True(startResult.Succeeded);
 
+        clock.Advance(TimeSpan.FromMinutes(30));
+
         var completeResult = await service.ChangeStatusAsync(
             request.Id, RequestStatus.Completed, staff.Id, staff.FullName, isAdmin: false, "Bitti");
         Assert.True(completeResult.Succeeded);
 
+        // Kural 2: CompletedAt sistem tarafından tam deterministik saatle yazılmış olmalı
         var updated = await context.ServiceRequests.AsNoTracking().FirstAsync(r => r.Id == request.Id);
         Assert.Equal(RequestStatus.Completed, updated.Status);
-        Assert.NotNull(updated.CompletedAt);
+        Assert.Equal(clock.GetUtcNow().UtcDateTime, updated.CompletedAt);
 
+        // Kural 6: Her durum değişikliği kaydedilmiş olmalı
         var histories = await context.RequestStatusHistories
             .AsNoTracking()
             .Where(h => h.ServiceRequestId == request.Id)
@@ -71,6 +75,7 @@ public class RequestServiceTests
         Assert.Equal(RequestStatus.Completed, histories[1].ToStatus);
     }
 
+    // 1. İş Kuralı: Personel iptal edemez, Yönetici tamamlanmamış talebi iptal edebilir
     [Fact]
     public async Task ChangeStatusAsync_ShouldForbidStaffFromCancelling_AndAllowAdmin()
     {
@@ -81,18 +86,20 @@ public class RequestServiceTests
         var request = await db.SeedRequestAsync(room.Id, RequestStatus.InProgress, staff.Id);
 
         using var context = db.CreateContext();
-        var service = new RequestService(context);
+        var service = CreateService(context);
 
         var staffAttempt = await service.ChangeStatusAsync(
             request.Id, RequestStatus.Cancelled, staff.Id, staff.FullName, isAdmin: false);
         Assert.False(staffAttempt.Succeeded);
         Assert.Equal(ServiceErrorType.Forbidden, staffAttempt.ErrorType);
+        Assert.Equal(ErrorMessages.OnlyAdminCanCancel, staffAttempt.ErrorMessage);
 
         var adminAttempt = await service.ChangeStatusAsync(
             request.Id, RequestStatus.Cancelled, admin.Id, admin.FullName, isAdmin: true, "Misafir vazgeçti");
         Assert.True(adminAttempt.Succeeded);
     }
 
+    // 2. İş Kuralı: Tamamlanan veya iptal edilen talep bir daha değiştirilemez
     [Fact]
     public async Task CompletedOrCancelledRequest_ShouldNotBeModifiable()
     {
@@ -102,7 +109,7 @@ public class RequestServiceTests
         var completed = await db.SeedRequestAsync(room.Id, RequestStatus.Completed);
 
         using var context = db.CreateContext();
-        var service = new RequestService(context);
+        var service = CreateService(context);
 
         var updateResult = await service.UpdateAdminRequestAsync(new UpdateAdminRequestCommand
         {
@@ -116,15 +123,16 @@ public class RequestServiceTests
         });
 
         Assert.False(updateResult.Succeeded);
-        Assert.Contains("değiştirilemez", updateResult.ErrorMessage);
+        Assert.Equal(ErrorMessages.CannotModifyClosedRequest, updateResult.ErrorMessage);
 
         var cancelResult = await service.ChangeStatusAsync(
             completed.Id, RequestStatus.Cancelled, admin.Id, admin.FullName, isAdmin: true);
 
         Assert.False(cancelResult.Succeeded);
-        Assert.Contains("değiştirilemez", cancelResult.ErrorMessage);
+        Assert.Equal(ErrorMessages.CannotModifyClosedRequest, cancelResult.ErrorMessage);
     }
 
+    // 3. İş Kuralı (IDOR): Personel başka bir personelin talebine ID değiştirerek ulaşamaz
     [Fact]
     public async Task Staff_ShouldReceiveForbidden_WhenAccessingAnotherStaffsRequest()
     {
@@ -135,7 +143,7 @@ public class RequestServiceTests
         var request = await db.SeedRequestAsync(room.Id, RequestStatus.InProgress, staff1.Id);
 
         using var context = db.CreateContext();
-        var service = new RequestService(context);
+        var service = CreateService(context);
 
         var detailResult = await service.GetDetailAsync(request.Id, staff2.Id, isAdmin: false);
         Assert.False(detailResult.Succeeded);
@@ -147,6 +155,7 @@ public class RequestServiceTests
         Assert.Equal(ServiceErrorType.Forbidden, statusResult.ErrorType);
     }
 
+    // 4. İş Kuralı (Concurrency): İki personel aynı talebi aynı anda üzerine almaya çalışırsa sadece biri kazanır
     [Fact]
     public async Task ClaimAsync_ShouldAllowOnlyOneStaff_OnConcurrentAttempts()
     {
@@ -159,36 +168,34 @@ public class RequestServiceTests
         var staleRowVersion = request.RowVersion;
 
         using var ctx1 = db.CreateContext();
-        var service1 = new RequestService(ctx1);
-        var firstClaim = await service1.ClaimAsync(request.Id, staff1.Id, staleRowVersion);
+        var firstClaim = await CreateService(ctx1).ClaimAsync(request.Id, staff1.Id, staleRowVersion);
         Assert.True(firstClaim.Succeeded);
 
         using var ctx2 = db.CreateContext();
-        var service2 = new RequestService(ctx2);
-        var secondClaim = await service2.ClaimAsync(request.Id, staff2.Id, staleRowVersion);
+        var secondClaim = await CreateService(ctx2).ClaimAsync(request.Id, staff2.Id, staleRowVersion);
         Assert.False(secondClaim.Succeeded);
         Assert.Equal(ServiceErrorType.Conflict, secondClaim.ErrorType);
 
+        // Gerçek DbUpdateConcurrencyException simülasyonu
         var request2 = await db.SeedRequestAsync(room.Id, RequestStatus.New, assignedStaffId: null);
         var originalRowVersion = request2.RowVersion;
 
         using (var raceCtx = db.CreateContext())
         {
             var r = await raceCtx.ServiceRequests.FirstAsync(x => x.Id == request2.Id);
-            r.Title = "Eşzamanlı güncelleme"; 
+            r.Title = "Eşzamanlı güncelleme";
             await raceCtx.SaveChangesAsync();
         }
 
-
         using var ctx3 = db.CreateContext();
-        var service3 = new RequestService(ctx3);
-        var conflictResult = await service3.ClaimAsync(request2.Id, staff2.Id, originalRowVersion);
+        var conflictResult = await CreateService(ctx3).ClaimAsync(request2.Id, staff2.Id, originalRowVersion);
 
         Assert.False(conflictResult.Succeeded);
         Assert.Equal(ServiceErrorType.Conflict, conflictResult.ErrorType);
-        Assert.Contains("başka bir personel", conflictResult.ErrorMessage);
+        Assert.Equal(ErrorMessages.ConcurrentClaimConflict, conflictResult.ErrorMessage);
     }
 
+    // Veritabanı seviyesinde filtreleme, sayfalama ve personel görünürlüğü testi
     [Fact]
     public async Task GetPagedAsync_ShouldFilterByStatusCategoryRoom_AndPaginate()
     {
@@ -200,11 +207,11 @@ public class RequestServiceTests
 
         await db.SeedRequestAsync(room101.Id, RequestStatus.New, null, RequestCategory.Towel);
         await db.SeedRequestAsync(room101.Id, RequestStatus.New, staff1.Id, RequestCategory.Towel);
-        await db.SeedRequestAsync(room101.Id, RequestStatus.New, staff2.Id, RequestCategory.Towel); 
+        await db.SeedRequestAsync(room101.Id, RequestStatus.New, staff2.Id, RequestCategory.Towel);
         await db.SeedRequestAsync(room102.Id, RequestStatus.InProgress, staff1.Id, RequestCategory.Cleaning);
 
         using var context = db.CreateContext();
-        var service = new RequestService(context);
+        var service = CreateService(context);
 
         var result = await service.GetPagedAsync(
             new RequestFilter
@@ -218,9 +225,36 @@ public class RequestServiceTests
             currentUserId: staff1.Id,
             isAdmin: false);
 
-        Assert.Equal(2, result.TotalCount);  
+        Assert.Equal(2, result.TotalCount);
         Assert.Equal(2, result.TotalPages);
-        Assert.Single(result.Items);          
+        Assert.Single(result.Items);
         Assert.True(result.HasNextPage);
+    }
+
+    // Gecikme (IsOverdue) kuralı: TimeProvider ile deterministik test
+    [Fact]
+    public async Task IsOverdue_ShouldBeTrueOnlyForOpenRequestsPastDueDate()
+    {
+        using var db = new TestDatabase();
+        var room = await db.SeedRoomAsync("101");
+        var baseTime = new DateTimeOffset(2026, 12, 27, 12, 0, 0, TimeSpan.Zero);
+
+        var openReq = await db.SeedRequestAsync(room.Id, RequestStatus.New, dueDate: baseTime.AddHours(1).UtcDateTime);
+        var closedReq = await db.SeedRequestAsync(room.Id, RequestStatus.Completed, dueDate: baseTime.AddHours(1).UtcDateTime);
+
+        var clock = new FakeTimeProvider(baseTime);
+        using var context = db.CreateContext();
+        var service = CreateService(context, clock);
+
+        // Henüz son tarih geçmedi -> ikisi de gecikmemiş
+        var before = await service.GetPagedAsync(new RequestFilter(), "admin", isAdmin: true);
+        Assert.All(before.Items, item => Assert.False(item.IsOverdue));
+
+        // Saati 2 saat ileri sar -> sadece açık olan gecikmiş görünmeli
+        clock.Advance(TimeSpan.FromHours(2));
+        var after = await service.GetPagedAsync(new RequestFilter(), "admin", isAdmin: true);
+
+        Assert.True(after.Items.Single(i => i.Id == openReq.Id).IsOverdue);
+        Assert.False(after.Items.Single(i => i.Id == closedReq.Id).IsOverdue);
     }
 }

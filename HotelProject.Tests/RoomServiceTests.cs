@@ -1,4 +1,5 @@
-﻿using HotelProject.Application.Models;
+﻿using HotelProject.Application.Common;
+using HotelProject.Application.Models;
 using HotelProject.Application.Services;
 using HotelProject.Domain.Enums;
 using HotelProject.Tests.Helpers;
@@ -10,6 +11,9 @@ namespace HotelProject.Tests;
 
 public class RoomServiceTests
 {
+    private static RoomService CreateService(TestAppDbContext context)
+        => new(context, new CryptoAccessTokenGenerator(), TimeProvider.System);
+
     [Fact]
     public async Task CreateAsync_ShouldFail_WhenRoomNumberAlreadyExists()
     {
@@ -17,12 +21,12 @@ public class RoomServiceTests
         await db.SeedRoomAsync("101", 1);
 
         using var context = db.CreateContext();
-        var service = new RoomService(context);
+        var service = CreateService(context);
 
         var result = await service.CreateAsync(new CreateRoomCommand { RoomNumber = "101", Floor = 1 });
 
         Assert.False(result.Succeeded);
-        Assert.Contains("zaten mevcut", result.ErrorMessage);
+        Assert.Equal(ErrorMessages.RoomAlreadyExists("101"), result.ErrorMessage);
     }
 
     [Fact]
@@ -33,12 +37,12 @@ public class RoomServiceTests
         await db.SeedRequestAsync(room.Id, RequestStatus.New);
 
         using var context = db.CreateContext();
-        var service = new RoomService(context);
+        var service = CreateService(context);
 
         var result = await service.DeleteAsync(room.Id);
 
         Assert.False(result.Succeeded);
-        Assert.Contains("Açık talebi olan oda silinemez", result.ErrorMessage);
+        Assert.Equal(ErrorMessages.RoomHasOpenRequests, result.ErrorMessage);
     }
 
     [Fact]
@@ -49,7 +53,7 @@ public class RoomServiceTests
         await db.SeedRequestAsync(room.Id, RequestStatus.Completed);
 
         using var context = db.CreateContext();
-        var service = new RoomService(context);
+        var service = CreateService(context);
 
         var result = await service.DeleteAsync(room.Id);
 

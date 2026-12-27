@@ -28,5 +28,32 @@ namespace HotelProject.Domain.Entities
         public byte[] RowVersion { get; set; } = [];
 
         public ICollection<RequestStatusHistory> StatusHistories { get; set; } = [];
+
+        public bool IsOpen => Status is RequestStatus.New or RequestStatus.InProgress;
+        public bool IsClosed => Status is RequestStatus.Completed or RequestStatus.Cancelled;
+
+        public bool IsOverdue(DateTime utcNow) => IsOpen && DueDate < utcNow;
+
+        public bool CanTransitionTo(RequestStatus targetStatus, bool isAdmin)
+        {
+            if (IsClosed || Status == targetStatus)
+                return false;
+
+            if (targetStatus == RequestStatus.Cancelled)
+                return isAdmin;
+
+            return (Status == RequestStatus.New && targetStatus == RequestStatus.InProgress)
+                || (Status == RequestStatus.InProgress && targetStatus == RequestStatus.Completed);
+        }
+
+        public static DateTime CalculateDefaultDueDate(DateTime createdAtUtc, RequestPriority priority) =>
+            priority switch
+            {
+                RequestPriority.Urgent => createdAtUtc.AddHours(1),
+                RequestPriority.High => createdAtUtc.AddHours(2),
+                RequestPriority.Normal => createdAtUtc.AddHours(4),
+                RequestPriority.Low => createdAtUtc.AddHours(8),
+                _ => createdAtUtc.AddHours(4)
+            };
     }
 }

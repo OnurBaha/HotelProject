@@ -9,9 +9,6 @@ namespace HotelProject.Application.Interfaces;
 
 public interface IRequestService
 {
-    Task<ServiceResult<GuestRoomPortalDto>> GetGuestPortalByTokenAsync(string accessToken, CancellationToken ct = default);
-    Task<ServiceResult<int>> CreateGuestRequestAsync(CreateGuestRequestCommand command, CancellationToken ct = default);
-
     Task<PagedResult<RequestListItemDto>> GetPagedAsync(RequestFilter filter, string currentUserId, bool isAdmin, CancellationToken ct = default);
     Task<ServiceResult<RequestDetailDto>> GetDetailAsync(int requestId, string currentUserId, bool isAdmin, CancellationToken ct = default);
 

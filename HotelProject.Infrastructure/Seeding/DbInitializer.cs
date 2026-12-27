@@ -6,9 +6,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using HotelProject.Application.Interfaces;
 using System;
 using System.Collections.Generic;
-using System.Security.Cryptography;
 using System.Text;
 
 namespace HotelProject.Infrastructure.Seeding
@@ -25,8 +25,9 @@ namespace HotelProject.Infrastructure.Seeding
             var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
+            var tokenGenerator = scope.ServiceProvider.GetRequiredService<IAccessTokenGenerator>();
 
-  
+
             string[] roles = [AppRoles.Admin, AppRoles.Staff];
             foreach (var role in roles)
             {
@@ -51,10 +52,10 @@ namespace HotelProject.Infrastructure.Seeding
             {
                 var rooms = new List<Room>
             {
-                new() { RoomNumber = "101", Floor = 1, AccessToken = GenerateToken() },
-                new() { RoomNumber = "102", Floor = 1, AccessToken = GenerateToken() },
-                new() { RoomNumber = "201", Floor = 2, AccessToken = GenerateToken() },
-                new() { RoomNumber = "202", Floor = 2, AccessToken = GenerateToken() }
+                new() { RoomNumber = "101", Floor = 1, AccessToken = tokenGenerator.Generate() },
+                new() { RoomNumber = "102", Floor = 1, AccessToken = tokenGenerator.Generate() },
+                new() { RoomNumber = "201", Floor = 2, AccessToken = tokenGenerator.Generate() },
+                new() { RoomNumber = "202", Floor = 2, AccessToken = tokenGenerator.Generate() }
             };
 
                 context.Rooms.AddRange(rooms);
@@ -229,7 +230,6 @@ namespace HotelProject.Infrastructure.Seeding
             return user;
         }
 
-        private static string GenerateToken()
-            => Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        
     }
 }

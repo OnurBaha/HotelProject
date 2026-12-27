@@ -13,103 +13,12 @@ namespace HotelProject.Application.Services;
 public class RequestService:IRequestService
 {
     private readonly IAppDbContext _context;
+    private readonly TimeProvider _timeProvider;
 
-    public RequestService(IAppDbContext context)
+    public RequestService(IAppDbContext context, TimeProvider timeProvider)
     {
         _context = context;
-    }
-
-    public async Task<ServiceResult<GuestRoomPortalDto>> GetGuestPortalByTokenAsync(
-        string accessToken,
-        CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(accessToken))
-            return ServiceResult<GuestRoomPortalDto>.NotFound("Geçersiz oda bağlantısı.");
-
-        var token = accessToken.Trim();
-        var room = await _context.Rooms
-            .AsNoTracking()
-            .FirstOrDefaultAsync(r => r.AccessToken == token, ct);
-
-        if (room is null)
-            return ServiceResult<GuestRoomPortalDto>.NotFound("Oda bulunamadı.");
-
-        var openRequests = await _context.ServiceRequests
-            .AsNoTracking()
-            .Where(r => r.RoomId == room.Id &&
-                        (r.Status == RequestStatus.New || r.Status == RequestStatus.InProgress))
-            .OrderByDescending(r => r.CreatedAt)
-            .Select(r => new GuestOpenRequestDto
-            {
-                Id = r.Id,
-                Category = r.Category,
-                Title = r.Title,
-                Description = r.Description,
-                Priority = r.Priority,
-                Status = r.Status,
-                CreatedAt = r.CreatedAt,
-                DueDate = r.DueDate
-            })
-            .ToListAsync(ct);
-
-        return ServiceResult<GuestRoomPortalDto>.Success(new GuestRoomPortalDto
-        {
-            RoomId = room.Id,
-            RoomNumber = room.RoomNumber,
-            Floor = room.Floor,
-            AccessToken = room.AccessToken,
-            OpenRequests = openRequests
-        });
-    }
-
-    public async Task<ServiceResult<int>> CreateGuestRequestAsync(
-        CreateGuestRequestCommand command,
-        CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(command.AccessToken))
-            return ServiceResult<int>.NotFound("Geçersiz oda bağlantısı.");
-
-        if (string.IsNullOrWhiteSpace(command.Title))
-            return ServiceResult<int>.Failure("Talep başlığı zorunludur.");
-
-        if (string.IsNullOrWhiteSpace(command.Description))
-            return ServiceResult<int>.Failure("Talep açıklaması zorunludur.");
-
-        var token = command.AccessToken.Trim();
-        var room = await _context.Rooms
-            .AsNoTracking()
-            .FirstOrDefaultAsync(r => r.AccessToken == token, ct);
-
-        if (room is null)
-            return ServiceResult<int>.NotFound("Oda bulunamadı.");
-
-        var now = DateTime.UtcNow;
-        var request = new ServiceRequest
-        {
-            RoomId = room.Id,
-            Category = command.Category,
-            Title = command.Title.Trim(),
-            Description = command.Description.Trim(),
-            Priority = command.Priority,
-            Status = RequestStatus.New,
-            CreatedAt = now,
-            DueDate = CalculateDefaultDueDate(now, command.Priority)
-        };
-
-        request.StatusHistories.Add(new RequestStatusHistory
-        {
-            FromStatus = null,
-            ToStatus = RequestStatus.New,
-            ChangedByUserId = null,
-            ChangedByDisplayName = $"Misafir (Oda {room.RoomNumber})",
-            ChangedAt = now,
-            Note = "Misafir tarafından oluşturuldu."
-        });
-
-        _context.ServiceRequests.Add(request);
-        await _context.SaveChangesAsync(ct);
-
-        return ServiceResult<int>.Success(request.Id);
+        _timeProvider = timeProvider;
     }
 
     public async Task<PagedResult<RequestListItemDto>> GetPagedAsync(
@@ -120,14 +29,12 @@ public class RequestService:IRequestService
     {
         var page = filter.Page < 1 ? 1 : filter.Page;
         var pageSize = filter.PageSize is < 1 or > 50 ? 10 : filter.PageSize;
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
 
         IQueryable<ServiceRequest> query = _context.ServiceRequests.AsNoTracking();
 
         if (!isAdmin)
-        {
             query = query.Where(r => r.AssignedStaffId == currentUserId || r.AssignedStaffId == null);
-        }
 
         if (filter.Status.HasValue)
             query = query.Where(r => r.Status == filter.Status.Value);
@@ -180,7 +87,7 @@ public class RequestService:IRequestService
         bool isAdmin,
         CancellationToken ct = default)
     {
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
 
         var request = await _context.ServiceRequests
             .AsNoTracking()
@@ -190,12 +97,12 @@ public class RequestService:IRequestService
             .FirstOrDefaultAsync(r => r.Id == requestId, ct);
 
         if (request is null)
-            return ServiceResult<RequestDetailDto>.NotFound("Talep bulunamadı.");
+            return ServiceResult<RequestDetailDto>.NotFound(ErrorMessages.RequestNotFound);
 
         if (!isAdmin && request.AssignedStaffId is not null && request.AssignedStaffId != currentUserId)
-            return ServiceResult<RequestDetailDto>.Forbidden("Başka bir personele atanmış talebe erişim yetkiniz yoktur.");
+            return ServiceResult<RequestDetailDto>.Forbidden(ErrorMessages.ForbiddenRequestAccess);
 
-        var dto = new RequestDetailDto
+        return ServiceResult<RequestDetailDto>.Success(new RequestDetailDto
         {
             Id = request.Id,
             RoomId = request.RoomId,
@@ -210,8 +117,7 @@ public class RequestService:IRequestService
             CreatedAt = request.CreatedAt,
             DueDate = request.DueDate,
             CompletedAt = request.CompletedAt,
-            IsOverdue = (request.Status == RequestStatus.New || request.Status == RequestStatus.InProgress)
-                        && request.DueDate < now,
+            IsOverdue = request.IsOverdue(now),
             RowVersion = request.RowVersion,
             StatusHistories = request.StatusHistories
                 .OrderBy(h => h.ChangedAt)
@@ -225,9 +131,7 @@ public class RequestService:IRequestService
                     Note = h.Note
                 })
                 .ToList()
-        };
-
-        return ServiceResult<RequestDetailDto>.Success(dto);
+        });
     }
 
     public async Task<ServiceResult<int>> CreateAdminRequestAsync(
@@ -237,29 +141,24 @@ public class RequestService:IRequestService
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(command.Title))
-            return ServiceResult<int>.Failure("Talep başlığı zorunludur.");
+            return ServiceResult<int>.Failure(ErrorMessages.TitleRequired);
 
         if (string.IsNullOrWhiteSpace(command.Description))
-            return ServiceResult<int>.Failure("Talep açıklaması zorunludur.");
+            return ServiceResult<int>.Failure(ErrorMessages.DescriptionRequired);
 
-        var roomExists = await _context.Rooms.AnyAsync(r => r.Id == command.RoomId, ct);
-        if (!roomExists)
-            return ServiceResult<int>.NotFound("Seçilen oda bulunamadı.");
+        if (!await _context.Rooms.AnyAsync(r => r.Id == command.RoomId, ct))
+            return ServiceResult<int>.NotFound(ErrorMessages.SelectedRoomNotFound);
 
         string? assignedStaffId = string.IsNullOrWhiteSpace(command.AssignedStaffId)
             ? null
             : command.AssignedStaffId.Trim();
 
-        if (assignedStaffId is not null)
-        {
-            var staffExists = await _context.Users.AnyAsync(u => u.Id == assignedStaffId, ct);
-            if (!staffExists)
-                return ServiceResult<int>.NotFound("Seçilen personel bulunamadı.");
-        }
+        if (assignedStaffId is not null && !await _context.Users.AnyAsync(u => u.Id == assignedStaffId, ct))
+            return ServiceResult<int>.NotFound(ErrorMessages.SelectedStaffNotFound);
 
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
         var dueDate = command.DueDateUtc == default
-            ? CalculateDefaultDueDate(now, command.Priority)
+            ? ServiceRequest.CalculateDefaultDueDate(now, command.Priority)
             : command.DueDateUtc;
 
         var request = new ServiceRequest
@@ -297,20 +196,19 @@ public class RequestService:IRequestService
     {
         var request = await _context.ServiceRequests.FirstOrDefaultAsync(r => r.Id == command.Id, ct);
         if (request is null)
-            return ServiceResult.NotFound("Talep bulunamadı.");
+            return ServiceResult.NotFound(ErrorMessages.RequestNotFound);
 
-        if (request.Status is RequestStatus.Completed or RequestStatus.Cancelled)
-            return ServiceResult.Failure("Tamamlanan veya iptal edilen talep bir daha değiştirilemez.");
+        if (request.IsClosed)
+            return ServiceResult.Failure(ErrorMessages.CannotModifyClosedRequest);
 
         if (string.IsNullOrWhiteSpace(command.Title))
-            return ServiceResult.Failure("Talep başlığı zorunludur.");
+            return ServiceResult.Failure(ErrorMessages.TitleRequired);
 
         if (string.IsNullOrWhiteSpace(command.Description))
-            return ServiceResult.Failure("Talep açıklaması zorunludur.");
+            return ServiceResult.Failure(ErrorMessages.DescriptionRequired);
 
-        var roomExists = await _context.Rooms.AnyAsync(r => r.Id == command.RoomId, ct);
-        if (!roomExists)
-            return ServiceResult.NotFound("Seçilen oda bulunamadı.");
+        if (!await _context.Rooms.AnyAsync(r => r.Id == command.RoomId, ct))
+            return ServiceResult.NotFound(ErrorMessages.SelectedRoomNotFound);
 
         request.RoomId = command.RoomId;
         request.Category = command.Category;
@@ -326,7 +224,7 @@ public class RequestService:IRequestService
         }
         catch (DbUpdateConcurrencyException)
         {
-            return ServiceResult.Conflict("Talep başka bir kullanıcı tarafından güncellendi. Lütfen sayfayı yenileyin.");
+            return ServiceResult.Conflict(ErrorMessages.ConcurrentUpdateConflict);
         }
     }
 
@@ -337,17 +235,16 @@ public class RequestService:IRequestService
     {
         var request = await _context.ServiceRequests.FirstOrDefaultAsync(r => r.Id == requestId, ct);
         if (request is null)
-            return ServiceResult.NotFound("Talep bulunamadı.");
+            return ServiceResult.NotFound(ErrorMessages.RequestNotFound);
 
-        if (request.Status is RequestStatus.Completed or RequestStatus.Cancelled)
-            return ServiceResult.Failure("Tamamlanan veya iptal edilen talebe personel atanamaz.");
+        if (request.IsClosed)
+            return ServiceResult.Failure(ErrorMessages.CannotModifyClosedRequest);
 
         if (string.IsNullOrWhiteSpace(staffUserId))
-            return ServiceResult.Failure("Lütfen atanacak personeli seçin.");
+            return ServiceResult.Failure(ErrorMessages.StaffRequired);
 
-        var staffExists = await _context.Users.AnyAsync(u => u.Id == staffUserId, ct);
-        if (!staffExists)
-            return ServiceResult.NotFound("Seçilen personel bulunamadı.");
+        if (!await _context.Users.AnyAsync(u => u.Id == staffUserId, ct))
+            return ServiceResult.NotFound(ErrorMessages.SelectedStaffNotFound);
 
         request.AssignedStaffId = staffUserId;
 
@@ -358,7 +255,7 @@ public class RequestService:IRequestService
         }
         catch (DbUpdateConcurrencyException)
         {
-            return ServiceResult.Conflict("Talep başka bir kullanıcı tarafından güncellendi. Lütfen sayfayı yenileyin.");
+            return ServiceResult.Conflict(ErrorMessages.ConcurrentUpdateConflict);
         }
     }
 
@@ -370,23 +267,21 @@ public class RequestService:IRequestService
     {
         var request = await _context.ServiceRequests.FirstOrDefaultAsync(r => r.Id == requestId, ct);
         if (request is null)
-            return ServiceResult.NotFound("Talep bulunamadı.");
+            return ServiceResult.NotFound(ErrorMessages.RequestNotFound);
 
-        if (request.Status is RequestStatus.Completed or RequestStatus.Cancelled)
-            return ServiceResult.Failure("Tamamlanan veya iptal edilen talep üzerine alınamaz.");
+        if (request.IsClosed)
+            return ServiceResult.Failure(ErrorMessages.CannotModifyClosedRequest);
 
         if (request.AssignedStaffId is not null)
         {
             var message = request.AssignedStaffId == staffUserId
-                ? "Bu talep zaten sizin üzerinizde."
-                : "Bu talep başka bir personel tarafından üzerine alınmış.";
+                ? ErrorMessages.AlreadyClaimedBySelf
+                : ErrorMessages.AlreadyClaimedByOther;
             return ServiceResult.Conflict(message);
         }
 
         if (expectedRowVersion is { Length: > 0 })
-        {
             _context.SetOriginalRowVersion(request, expectedRowVersion);
-        }
 
         request.AssignedStaffId = staffUserId;
 
@@ -397,7 +292,7 @@ public class RequestService:IRequestService
         }
         catch (DbUpdateConcurrencyException)
         {
-            return ServiceResult.Conflict("Bu talep az önce başka bir personel tarafından üzerine alındı. Lütfen sayfayı yenileyin.");
+            return ServiceResult.Conflict(ErrorMessages.ConcurrentClaimConflict);
         }
     }
 
@@ -412,47 +307,36 @@ public class RequestService:IRequestService
     {
         var request = await _context.ServiceRequests.FirstOrDefaultAsync(r => r.Id == requestId, ct);
         if (request is null)
-            return ServiceResult.NotFound("Talep bulunamadı.");
+            return ServiceResult.NotFound(ErrorMessages.RequestNotFound);
 
         if (!isAdmin)
         {
             if (request.AssignedStaffId is not null && request.AssignedStaffId != actorUserId)
-                return ServiceResult.Forbidden("Başka bir personele atanmış talebin durumunu değiştiremezsiniz.");
+                return ServiceResult.Forbidden(ErrorMessages.ForbiddenRequestStatusChange);
 
             if (request.AssignedStaffId is null)
-                return ServiceResult.Failure("Durum değiştirmeden önce talebi üzerinize almalısınız.");
+                return ServiceResult.Failure(ErrorMessages.MustClaimBeforeStatusChange);
         }
 
-        if (request.Status is RequestStatus.Completed or RequestStatus.Cancelled)
-            return ServiceResult.Failure("Tamamlanan veya iptal edilen talep bir daha değiştirilemez.");
+        if (request.IsClosed)
+            return ServiceResult.Failure(ErrorMessages.CannotModifyClosedRequest);
 
         if (request.Status == newStatus)
-            return ServiceResult.Failure("Talep zaten seçilen durumda.");
+            return ServiceResult.Failure(ErrorMessages.RequestAlreadyInStatus);
 
-        if (newStatus == RequestStatus.Cancelled)
-        {
-            if (!isAdmin)
-                return ServiceResult.Forbidden("Sadece yönetici bir talebi iptal edebilir.");
-        }
-        else
-        {
-            var isValidTransition =
-                (request.Status == RequestStatus.New && newStatus == RequestStatus.InProgress) ||
-                (request.Status == RequestStatus.InProgress && newStatus == RequestStatus.Completed);
+        if (newStatus == RequestStatus.Cancelled && !isAdmin)
+            return ServiceResult.Forbidden(ErrorMessages.OnlyAdminCanCancel);
 
-            if (!isValidTransition)
-                return ServiceResult.Failure("Durum sırası Yeni → Devam Ediyor → Tamamlandı şeklindedir; adım atlanamaz veya geri alınamaz.");
-        }
+        if (!request.CanTransitionTo(newStatus, isAdmin))
+            return ServiceResult.Failure(ErrorMessages.InvalidStatusTransition);
 
         var oldStatus = request.Status;
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
 
         request.Status = newStatus;
 
         if (newStatus == RequestStatus.Completed)
-        {
             request.CompletedAt = now;
-        }
 
         _context.RequestStatusHistories.Add(new RequestStatusHistory
         {
@@ -472,17 +356,7 @@ public class RequestService:IRequestService
         }
         catch (DbUpdateConcurrencyException)
         {
-            return ServiceResult.Conflict("Talep başka bir kullanıcı tarafından güncellendi. Lütfen sayfayı yenileyin.");
+            return ServiceResult.Conflict(ErrorMessages.ConcurrentUpdateConflict);
         }
     }
-
-    private static DateTime CalculateDefaultDueDate(DateTime createdAtUtc, RequestPriority priority) =>
-        priority switch
-        {
-            RequestPriority.Urgent => createdAtUtc.AddHours(1),
-            RequestPriority.High => createdAtUtc.AddHours(2),
-            RequestPriority.Normal => createdAtUtc.AddHours(4),
-            RequestPriority.Low => createdAtUtc.AddHours(8),
-            _ => createdAtUtc.AddHours(4)
-        };
 }
