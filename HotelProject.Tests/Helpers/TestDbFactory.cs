@@ -4,6 +4,8 @@ using HotelProject.Infrastructure.Persistence;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using HotelProject.Domain.Constants;
+using Microsoft.AspNetCore.Identity;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -78,9 +80,21 @@ public sealed class TestDatabase : IDisposable
         return room;
     }
 
-    public async Task<AppUser> SeedUserAsync(string email, string fullName)
+    public async Task<AppUser> SeedUserAsync(string email, string fullName, string roleName = AppRoles.Staff)
     {
         using var context = CreateContext();
+
+        var role = await context.Roles.FirstOrDefaultAsync(r => r.Name == roleName);
+        if (role is null)
+        {
+            role = new IdentityRole(roleName)
+            {
+                NormalizedName = roleName.ToUpperInvariant()
+            };
+            context.Roles.Add(role);
+            await context.SaveChangesAsync();
+        }
+
         var user = new AppUser
         {
             UserName = email,
@@ -91,6 +105,14 @@ public sealed class TestDatabase : IDisposable
         };
         context.Users.Add(user);
         await context.SaveChangesAsync();
+
+        context.UserRoles.Add(new IdentityUserRole<string>
+        {
+            UserId = user.Id,
+            RoleId = role.Id
+        });
+        await context.SaveChangesAsync();
+
         return user;
     }
 

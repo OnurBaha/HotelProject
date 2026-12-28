@@ -1,6 +1,7 @@
 ﻿using HotelProject.Application.Common;
 using HotelProject.Application.Interfaces;
 using HotelProject.Application.Models;
+using HotelProject.Domain.Constants;
 using HotelProject.Domain.Entities;
 using HotelProject.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +11,7 @@ using System.Text;
 
 namespace HotelProject.Application.Services;
 
-public class RequestService:IRequestService
+public class RequestService : IRequestService
 {
     private readonly IAppDbContext _context;
     private readonly TimeProvider _timeProvider;
@@ -153,8 +154,14 @@ public class RequestService:IRequestService
             ? null
             : command.AssignedStaffId.Trim();
 
-        if (assignedStaffId is not null && !await _context.Users.AnyAsync(u => u.Id == assignedStaffId, ct))
-            return ServiceResult<int>.NotFound(ErrorMessages.SelectedStaffNotFound);
+        if (assignedStaffId is not null)
+        {
+            if (!await _context.Users.AnyAsync(u => u.Id == assignedStaffId, ct))
+                return ServiceResult<int>.NotFound(ErrorMessages.SelectedStaffNotFound);
+
+            if (!await IsStaffUserAsync(assignedStaffId, ct))
+                return ServiceResult<int>.Failure(ErrorMessages.AssignedUserMustBeStaff);
+        }
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var dueDate = command.DueDateUtc == default
@@ -245,6 +252,9 @@ public class RequestService:IRequestService
 
         if (!await _context.Users.AnyAsync(u => u.Id == staffUserId, ct))
             return ServiceResult.NotFound(ErrorMessages.SelectedStaffNotFound);
+
+        if (!await IsStaffUserAsync(staffUserId, ct))
+            return ServiceResult.Failure(ErrorMessages.AssignedUserMustBeStaff);
 
         request.AssignedStaffId = staffUserId;
 
@@ -358,5 +368,12 @@ public class RequestService:IRequestService
         {
             return ServiceResult.Conflict(ErrorMessages.ConcurrentUpdateConflict);
         }
+
+
     }
+    private Task<bool> IsStaffUserAsync(string userId, CancellationToken ct)
+    => _context.UserRoles.AnyAsync(
+        ur => ur.UserId == userId &&
+              _context.Roles.Any(r => r.Id == ur.RoleId && r.Name == AppRoles.Staff),
+        ct);
 }

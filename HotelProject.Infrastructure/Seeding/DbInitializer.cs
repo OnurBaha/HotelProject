@@ -26,6 +26,7 @@ namespace HotelProject.Infrastructure.Seeding
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
             var tokenGenerator = scope.ServiceProvider.GetRequiredService<IAccessTokenGenerator>();
+            await context.Database.MigrateAsync();
 
 
             string[] roles = [AppRoles.Admin, AppRoles.Staff];
@@ -119,7 +120,7 @@ namespace HotelProject.Infrastructure.Seeding
                         ChangedByUserId = staff1.Id,
                         ChangedByDisplayName = staff1.FullName,
                         ChangedAt = now.AddHours(-4),
-                        Note = "Personel talebi üzerine aldı."
+                        Note = "Personel talep üzerinde çalışmaya başladı."
                     }
                     ]
                 };
