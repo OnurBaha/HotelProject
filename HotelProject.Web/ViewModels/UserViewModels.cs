@@ -22,6 +22,8 @@ public class CreateStaffViewModel
     [Display(Name = "E-posta")]
     public string Email { get; set; } = string.Empty;
 
+    [RegularExpression(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z\d]).{6,}$",
+    ErrorMessage = "Şifre en az 6 karakter olmalı; büyük harf, küçük harf, rakam ve özel karakter içermelidir.")]
     [Required(ErrorMessage = "Şifre zorunludur.")]
     [StringLength(100, MinimumLength = 6, ErrorMessage = "Şifre en az 6 karakter olmalıdır.")]
     [DataType(DataType.Password)]

@@ -22,7 +22,10 @@ public abstract class BaseController : Controller
             : user.FullName;
     }
 
-    protected IActionResult? HandleFailureResult(ServiceResult result, string? redirectAction = null)
+    protected IActionResult? HandleFailureResult(
+    ServiceResult result,
+    string? redirectAction = null,
+    object? routeValues = null)
     {
         if (result.Succeeded)
             return null;
@@ -31,15 +34,13 @@ public abstract class BaseController : Controller
         {
             ServiceErrorType.NotFound => NotFound(),
             ServiceErrorType.Forbidden => Forbid(),
-            _ => RedirectWithError(result.ErrorMessage ?? "İşlem tamamlanamadı.", redirectAction)
+            _ => RedirectWithError(result.ErrorMessage ?? "İşlem tamamlanamadı.", redirectAction, routeValues)
         };
     }
 
-    private IActionResult RedirectWithError(string message, string? redirectAction)
+    private IActionResult RedirectWithError(string message, string? redirectAction, object? routeValues)
     {
         TempData["Error"] = message;
-        return string.IsNullOrWhiteSpace(redirectAction)
-            ? RedirectToAction("Index")
-            : RedirectToAction(redirectAction);
+        return RedirectToAction(redirectAction ?? "Index", routeValues);
     }
 }

@@ -1,0 +1,98 @@
+﻿@model GuestPortalViewModel
+@{
+    Layout = "_GuestLayout";
+    ViewData["Title"] = $"Oda {Model.RoomNumber} Talepleri";
+}
+
+<div class="card border-0 shadow-sm mb-3 bg-dark text-white">
+    <div class="card-body py-3 px-4 d-flex justify-content-between align-items-center">
+        <div>
+            <div class="small text-white-50">Otel Oda Hizmetleri</div>
+            <h4 class="mb-0 fw-semibold">Oda @Model.RoomNumber</h4>
+        </div>
+        <span class="badge bg-light text-dark fs-6">@Model.Floor. Kat</span>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body p-3 p-md-4">
+        <h5 class="card-title mb-3">Yeni Talep Oluştur</h5>
+        <form asp-action="Portal" asp-route-token="@Model.AccessToken" method="post">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small"></div>
+
+            <div class="row g-2 mb-3">
+                <div class="col-12 col-sm-6">
+                    <label asp-for="CreateForm.Category" class="form-label"></label>
+                    <select asp-for="CreateForm.Category"
+                            asp-items="Html.GetEnumSelectList<RequestCategory>()"
+                            class="form-select form-select-lg"></select>
+                    <span asp-validation-for="CreateForm.Category" class="text-danger small"></span>
+                </div>
+                <div class="col-12 col-sm-6">
+                    <label asp-for="CreateForm.Priority" class="form-label"></label>
+                    <select asp-for="CreateForm.Priority"
+                            asp-items="Html.GetEnumSelectList<RequestPriority>()"
+                            class="form-select form-select-lg"></select>
+                    <span asp-validation-for="CreateForm.Priority" class="text-danger small"></span>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="CreateForm.Title" class="form-label"></label>
+                <input asp-for="CreateForm.Title" class="form-control form-control-lg" placeholder="Örn: Ekstra yastık rica ediyorum" />
+                <span asp-validation-for="CreateForm.Title" class="text-danger small"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="CreateForm.Description" class="form-label"></label>
+                <textarea asp-for="CreateForm.Description" class="form-control" rows="3"
+                          placeholder="Talebinizle ilgili kısa detay yazabilirsiniz..."></textarea>
+                <span asp-validation-for="CreateForm.Description" class="text-danger small"></span>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-lg w-100">Talebi Gönder</button>
+        </form>
+    </div>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h5 class="mb-0">Odanızın Açık Talepleri</h5>
+    <span class="badge bg-secondary">@Model.OpenRequests.Count</span>
+</div>
+
+@if (Model.OpenRequests.Count == 0)
+{
+    <div class="card border-0 shadow-sm">
+        <div class="card-body text-center text-muted py-4">
+            Şu anda odanıza ait açık bir talep bulunmuyor.
+        </div>
+    </div>
+}
+else
+{
+    <div class="d-flex flex-column gap-2">
+        @foreach (var req in Model.OpenRequests)
+        {
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-3">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <h6 class="mb-0 fw-semibold">@req.Title</h6>
+                        <span class="badge @req.Status.GetBadgeClass()">@req.Status.GetDisplayName()</span>
+                    </div>
+                    <div class="small text-muted mb-2">
+                        @req.Category.GetDisplayName() •
+                        <span class="badge @req.Priority.GetBadgeClass()">@req.Priority.GetDisplayName()</span>
+                    </div>
+                    <p class="mb-2 small">@req.Description</p>
+                    <div class="text-muted" style="font-size: 0.78rem;">
+                        Oluşturulma: @req.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

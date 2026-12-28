@@ -70,7 +70,13 @@ public class UsersController : Controller
             return View(model);
         }
 
-        await _userManager.AddToRoleAsync(user, AppRoles.Staff);
+        var roleResult = await _userManager.AddToRoleAsync(user, AppRoles.Staff);
+        if (!roleResult.Succeeded)
+        {
+            foreach (var error in roleResult.Errors)
+                ModelState.AddModelError(string.Empty, error.Description);
+            return View(model);
+        }
         TempData["Success"] = $"{user.FullName} personel olarak oluşturuldu.";
         return RedirectToAction(nameof(Index));
     }
