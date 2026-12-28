@@ -1,0 +1,164 @@
+﻿@model RequestListViewModel
+@{
+    ViewData["Title"] = "Talepler";
+    var paged = Model.PagedRequests;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="mb-0">Oda Talepleri</h3>
+        <div class="text-muted small">
+            @(Model.IsAdmin ? "Tüm oda talepleri" : "Size atanan ve henüz atanmamış talepler") • Toplam @paged.TotalCount kayıt
+        </div>
+    </div>
+    @if (Model.IsAdmin)
+    {
+        <a asp-action="Create" class="btn btn-primary">+ Yeni Talep</a>
+    }
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body py-3">
+        <form asp-action="Index" method="get" class="row g-2 align-items-end">
+            <div class="col-12 col-md-3">
+                <label class="form-label small mb-1">Durum</label>
+                <select name="status" class="form-select form-select-sm"
+                        asp-for="Status" asp-items="Html.GetEnumSelectList<RequestStatus>()">
+                    <option value="">Tümü</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small mb-1">Kategori</label>
+                <select name="category" class="form-select form-select-sm"
+                        asp-for="Category" asp-items="Html.GetEnumSelectList<RequestCategory>()">
+                    <option value="">Tümü</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small mb-1">Oda</label>
+                <select name="roomId" class="form-select form-select-sm"
+                        asp-for="RoomId" asp-items="Model.RoomOptions">
+                    <option value="">Tüm Odalar</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Filtrele</button>
+                <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Temizle</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>#</th>
+                    <th>Oda</th>
+                    <th>Başlık & Kategori</th>
+                    <th>Öncelik</th>
+                    <th>Durum</th>
+                    <th>Atanan Personel</th>
+                    <th>Son Tarih</th>
+                    <th class="text-end">İşlem</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (paged.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-4">Filtreye uygun talep bulunamadı.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in paged.Items)
+                    {
+                        <tr class="@(item.IsOverdue ? "table-danger" : "")">
+                            <td class="text-muted small">#@item.Id</td>
+                            <td class="fw-semibold">Oda @item.RoomNumber</td>
+                            <td>
+                                <a asp-action="Details" asp-route-id="@item.Id" class="text-decoration-none fw-medium">
+                                    @item.Title
+                                </a>
+                                <div class="text-muted small">@item.Category.GetDisplayName()</div>
+                            </td>
+                            <td>
+                                <span class="badge @item.Priority.GetBadgeClass()">@item.Priority.GetDisplayName()</span>
+                            </td>
+                            <td>
+                                <span class="badge @item.Status.GetBadgeClass()">@item.Status.GetDisplayName()</span>
+                                @if (item.IsOverdue)
+                                {
+                                    <span class="badge bg-danger ms-1">Gecikti</span>
+                                }
+                            </td>
+                            <td>
+                                @if (string.IsNullOrEmpty(item.AssignedStaffName))
+                                {
+                                    <span class="text-muted fst-italic small">Atanmamış</span>
+                                }
+                                else
+                                {
+                                    @item.AssignedStaffName
+                                }
+                            </td>
+                            <td class="small @(item.IsOverdue ? "text-danger fw-semibold" : "")">
+                                @item.DueDate.ToLocalFormatted()
+                            </td>
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-1">
+                                    @if (!Model.IsAdmin && item.AssignedStaffId is null && item.Status is RequestStatus.New or RequestStatus.InProgress)
+                                    {
+                                        <form asp-action="Claim" asp-route-id="@item.Id" method="post" class="d-inline">
+                                            <input type="hidden" name="rowVersion" value="@item.RowVersionBase64" />
+                                            <input type="hidden" name="returnTo" value="Index" />
+                                            <button type="submit" class="btn btn-sm btn-success">Üzerime Al</button>
+                                        </form>
+                                    }
+                                    <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-primary">Detay</a>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (paged.TotalPages > 1)
+{
+    <nav class="mt-3" aria-label="Sayfalama">
+        <ul class="pagination justify-content-center mb-0">
+            <li class="page-item @(!paged.HasPreviousPage ? "disabled" : "")">
+                <a class="page-link"
+                   asp-action="Index"
+                   asp-route-status="@Model.Status"
+                   asp-route-category="@Model.Category"
+                   asp-route-roomId="@Model.RoomId"
+                   asp-route-page="@(paged.Page - 1)">Önceki</a>
+            </li>
+            @for (var i = 1; i <= paged.TotalPages; i++)
+            {
+                <li class="page-item @(i == paged.Page ? "active" : "")">
+                    <a class="page-link"
+                       asp-action="Index"
+                       asp-route-status="@Model.Status"
+                       asp-route-category="@Model.Category"
+                       asp-route-roomId="@Model.RoomId"
+                       asp-route-page="@i">@i</a>
+                </li>
+            }
+            <li class="page-item @(!paged.HasNextPage ? "disabled" : "")">
+                <a class="page-link"
+                   asp-action="Index"
+                   asp-route-status="@Model.Status"
+                   asp-route-category="@Model.Category"
+                   asp-route-roomId="@Model.RoomId"
+                   asp-route-page="@(paged.Page + 1)">Sonraki</a>
+            </li>
+        </ul>
+    </nav>
+}

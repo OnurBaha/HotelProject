@@ -1,0 +1,175 @@
+﻿@model RequestDetailViewModel
+@{
+    ViewData["Title"] = $"Talep #{Model.Id}";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <a asp-action="Index" class="text-decoration-none small">&larr; Taleplere Dön</a>
+        <h3 class="mb-0 mt-1">Talep #@Model.Id — @Model.Title</h3>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge fs-6 @Model.Status.GetBadgeClass()">@Model.Status.GetDisplayName()</span>
+        @if (Model.IsOverdue)
+        {
+            <span class="badge fs-6 bg-danger">Gecikmiş Talep</span>
+        }
+    </div>
+</div>
+
+@if (Model.IsOverdue)
+{
+    <div class="alert alert-danger py-2">
+        <strong>Dikkat:</strong> Bu açık talebin son tarihi (@Model.DueDate.ToLocalFormatted()) geçmiştir.
+    </div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-white fw-semibold">Talep Bilgileri</div>
+            <div class="card-body">
+                <p class="mb-3">@Model.Description</p>
+                <dl class="row mb-0 small">
+                    <dt class="col-sm-4 text-muted">Oda</dt>
+                    <dd class="col-sm-8 fw-semibold">Oda @Model.RoomNumber</dd>
+
+                    <dt class="col-sm-4 text-muted">Kategori</dt>
+                    <dd class="col-sm-8">@Model.Category.GetDisplayName()</dd>
+
+                    <dt class="col-sm-4 text-muted">Öncelik</dt>
+                    <dd class="col-sm-8">
+                        <span class="badge @Model.Priority.GetBadgeClass()">@Model.Priority.GetDisplayName()</span>
+                    </dd>
+
+                    <dt class="col-sm-4 text-muted">Atanan Personel</dt>
+                    <dd class="col-sm-8">@(Model.AssignedStaffName ?? "Henüz atanmamış")</dd>
+
+                    <dt class="col-sm-4 text-muted">Oluşturulma Tarihi</dt>
+                    <dd class="col-sm-8">@Model.CreatedAt.ToLocalFormatted()</dd>
+
+                    <dt class="col-sm-4 text-muted">Son Tarih</dt>
+                    <dd class="col-sm-8 @(Model.IsOverdue ? "text-danger fw-semibold" : "")">
+                        @Model.DueDate.ToLocalFormatted()
+                    </dd>
+
+                    <dt class="col-sm-4 text-muted">Tamamlanma Tarihi</dt>
+                    <dd class="col-sm-8">
+                        @(Model.CompletedAt.HasValue ? Model.CompletedAt.Value.ToLocalFormatted() : "-")
+                    </dd>
+                </dl>
+            </div>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-header bg-white fw-semibold">Durum Değişiklik Geçmişi</div>
+            <div class="list-group list-group-flush">
+                @if (Model.StatusHistories.Count == 0)
+                {
+                    <div class="list-group-item text-muted small">Henüz geçmiş kaydı yok.</div>
+                }
+                else
+                {
+                    @foreach (var h in Model.StatusHistories)
+                    {
+                        <div class="list-group-item">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-1">
+                                <div>
+                                    @if (h.FromStatus.HasValue)
+                                    {
+                                        <span class="badge @h.FromStatus.Value.GetBadgeClass()">@h.FromStatus.Value.GetDisplayName()</span>
+                                        <span class="mx-1">&rarr;</span>
+                                    }
+                                    <span class="badge @h.ToStatus.GetBadgeClass()">@h.ToStatus.GetDisplayName()</span>
+                                </div>
+                                <span class="text-muted small">@h.ChangedAt.ToLocalFormatted()</span>
+                            </div>
+                            <div class="small mt-1">
+                                <strong>@h.ChangedByDisplayName</strong>
+                                @if (!string.IsNullOrWhiteSpace(h.Note))
+                                {
+                                    <span class="text-muted"> — @h.Note</span>
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white fw-semibold">İşlemler</div>
+            <div class="card-body d-flex flex-column gap-3">
+                @if (!Model.IsOpen)
+                {
+                    <div class="alert alert-secondary mb-0 small">
+                        Bu talep <strong>@Model.Status.GetDisplayName()</strong> durumunda olduğu için artık değiştirilemez.
+                    </div>
+                }
+                else
+                {
+                    @if (Model.CanStaffClaim)
+                    {
+                        <form asp-action="Claim" asp-route-id="@Model.Id" method="post">
+                            <input type="hidden" name="rowVersion" value="@Model.RowVersionBase64" />
+                            <button type="submit" class="btn btn-success w-100">Talebi Üzerime Al</button>
+                        </form>
+                    }
+
+                    @if (Model.CanAdvanceStatus)
+                    {
+                        var nextStatus = Model.Status == RequestStatus.New
+                            ? RequestStatus.InProgress
+                            : RequestStatus.Completed;
+                        var buttonText = nextStatus == RequestStatus.InProgress
+                            ? "İşleme Başla (Devam Ediyor)"
+                            : "Tamamlandı Olarak İşaretle";
+                        var buttonClass = nextStatus == RequestStatus.InProgress
+                            ? "btn-warning"
+                            : "btn-success";
+
+                        <form asp-action="ChangeStatus" asp-route-id="@Model.Id" method="post" class="border rounded p-3 bg-light">
+                            <input type="hidden" name="newStatus" value="@((int)nextStatus)" />
+                            <div class="mb-2">
+                                <label class="form-label small mb-1">Durum Notu (Opsiyonel)</label>
+                                <input type="text" name="note" class="form-control form-control-sm" placeholder="Kısa açıklama..." />
+                            </div>
+                            <button type="submit" class="btn @buttonClass w-100">@buttonText</button>
+                        </form>
+                    }
+
+                    @if (Model.IsAdmin)
+                    {
+                        <hr class="my-1" />
+                        <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-primary w-100">
+                            Talep Bilgilerini Düzenle
+                        </a>
+
+                        <form asp-action="Assign" asp-route-id="@Model.Id" method="post" class="border rounded p-3 bg-light">
+                            <label class="form-label small fw-semibold mb-1">Personele Ata</label>
+                            <div class="input-group input-group-sm">
+                                <select name="staffUserId" class="form-select" asp-items="Model.StaffOptions">
+                                    <option value="">Personel seçiniz...</option>
+                                </select>
+                                <button type="submit" class="btn btn-primary">Ata</button>
+                            </div>
+                        </form>
+
+                        <form asp-action="ChangeStatus" asp-route-id="@Model.Id" method="post"
+                              class="border border-danger rounded p-3"
+                              onsubmit="return confirm('Bu talebi iptal etmek istediğinize emin misiniz? İptal edilen talep geri alınamaz.');">
+                            <input type="hidden" name="newStatus" value="@((int)RequestStatus.Cancelled)" />
+                            <div class="mb-2">
+                                <label class="form-label small text-danger mb-1">İptal Nedeni (Opsiyonel)</label>
+                                <input type="text" name="note" class="form-control form-control-sm" placeholder="Örn: Misafir iptal etti" />
+                            </div>
+                            <button type="submit" class="btn btn-outline-danger w-100">Talebi İptal Et</button>
+                        </form>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+</div>
