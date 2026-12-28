@@ -105,6 +105,9 @@ Bu mekanizma `HotelProject.Tests/RequestServiceTests.cs` içindeki `ClaimAsync_S
 - **Oda Silme ve Geçmiş Kayıtlar:** Açık talebi olan oda 5. iş kuralı gereği silinemez. Tüm talepleri kapanmış bir oda silindiğinde ise ilişkili kapalı talepler ve durum geçmişleri veritabanı tutarlılığı için `Cascade` ile silinmektedir; üretim ortamında eski kayıtların saklanması istenirse `IsDeleted` ile soft-delete yaklaşımı tercih edilebilir.
 - **İsteğe Bağlı Ekler:** Ödevde belirtilen üç ekten yalnızca **Yönetici Özet Ekranı** uygulanmış; SignalR gerçek zamanlı liste güncellemesi ve Docker Compose kurulumu bilinçli olarak kapsam dışında bırakılmıştır.
 - **Diğer Kapsam Dışı Alanlar:** Personel düzenleme/pasife alma, şifre sıfırlama ve e-posta bildirimleri ödev kapsamı dışında tutulmuştur.
+- **Misafir Portalı Hız Sınırı:** Girişsiz erişilen `/g/{token}` misafir talep ekranında rate limiting (istek sınırlama) uygulanmamıştır.
+- **Atama Geçmişi ve Son Tarih Kontrolü:** Durum geçmişi tablosu yalnızca durum geçişlerini kaydeder, personel atama değişikliklerini ayrı bir olay olarak tutmaz; yönetici talep formunda son tarih geçmiş bir zamana da ayarlanabilmektedir.
+- **Kural 5 Eşzamanlılık Penceresi:** Oda silinirken açık talep kontrolü ile silme işlemi arasında (check-then-act) aynı anda yeni misafir talebi açılma ihtimali için üretim ortamında daha sıkı transaction izolasyonu veya soft-delete önerilir.
 
 ---
 

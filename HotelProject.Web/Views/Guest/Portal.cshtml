@@ -85,7 +85,7 @@ else
                     </div>
                     <p class="mb-2 small">@req.Description</p>
                     <div class="text-muted" style="font-size: 0.78rem;">
-                        Oluşturulma: @req.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                        Oluşturulma: @req.CreatedAt.ToLocalFormatted()
                     </div>
                 </div>
             </div>

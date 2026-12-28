@@ -340,6 +340,10 @@ public class RequestService : IRequestService
         if (!request.CanTransitionTo(newStatus, isAdmin))
             return ServiceResult.Failure(ErrorMessages.InvalidStatusTransition);
 
+        var trimmedNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (trimmedNote is { Length: > 500 })
+            return ServiceResult.Failure(ErrorMessages.NoteTooLong);
+
         var oldStatus = request.Status;
         var now = _timeProvider.GetUtcNow().UtcDateTime;
 

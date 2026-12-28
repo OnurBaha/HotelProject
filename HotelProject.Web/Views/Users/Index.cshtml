@@ -32,7 +32,7 @@
                         <tr>
                             <td class="fw-medium">@staff.FullName</td>
                             <td>@staff.Email</td>
-                            <td>@staff.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>@staff.CreatedAt.ToLocalFormatted()</td>
                         </tr>
                     }
                 }

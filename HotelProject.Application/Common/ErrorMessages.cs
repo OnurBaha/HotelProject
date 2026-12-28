@@ -39,4 +39,5 @@ public static class ErrorMessages
     public const string ConcurrentUpdateConflict =
         "Talep başka bir kullanıcı tarafından güncellendi. Lütfen sayfayı yenileyin.";
     public const string AssignedUserMustBeStaff = "Talep yalnızca Personel rolündeki kullanıcılara atanabilir.";
+    public const string NoteTooLong = "Not en fazla 500 karakter olabilir.";
 }
