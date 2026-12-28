@@ -1,0 +1,42 @@
+﻿@model List<StaffListItemViewModel>
+@{
+    ViewData["Title"] = "Personeller";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">Personel Hesapları</h3>
+    <a asp-action="Create" class="btn btn-primary">+ Yeni Personel Ekle</a>
+</div>
+
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Ad Soyad</th>
+                    <th>E-posta</th>
+                    <th>Oluşturulma Tarihi</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr>
+                        <td colspan="3" class="text-center text-muted py-4">Henüz personel kaydı yok.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var staff in Model)
+                    {
+                        <tr>
+                            <td class="fw-medium">@staff.FullName</td>
+                            <td>@staff.Email</td>
+                            <td>@staff.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
