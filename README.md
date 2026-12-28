@@ -116,6 +116,6 @@ Bu mekanizma `HotelProject.Tests/RequestServiceTests.cs` içindeki `ClaimAsync_S
 Geliştirme sürecinde yapay zekâ araçlarından aşağıdaki alanlarda destek alınmıştır:
 - Katmanlı mimari planlaması ve SOLID / Clean Code incelemesi (`IGuestRequestService` ayrımı, `TimeProvider` soyutlaması, `IEntityTypeConfiguration` ayrımı).
 - SQLite In-Memory üzerinde `RowVersion` eşzamanlılık testi dahil xUnit birim testlerinin kurgulanması.
-- Bootstrap 5 arayüz iyileştirmeleri (toast bildirimleri, özel onay modalı, mobil uyumlu misafir ekranı) ve `README.md` dokümantasyon taslağının hazırlanması.
+- ASP.NET Core MVC Razor görünümleri, Bootstrap 5 arayüz iyileştirmeleri (toast bildirimleri, özel onay modalı, mobil uyumlu misafir ekranı) ve `README.md` dokümantasyon taslağının hazırlanması.
 
 Üretilen tüm kodlar adım adım gözden geçirilerek, yerel veritabanı ve tüm kullanıcı rolleri üzerinden manuel olarak ve 15 birim testiyle doğrulanarak projeye entegre edilmiştir.
