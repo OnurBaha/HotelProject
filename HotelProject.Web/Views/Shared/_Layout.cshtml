@@ -1,34 +1,50 @@
-﻿<!DOCTYPE html>
+﻿@{
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+}
+<!DOCTYPE html>
 <html lang="tr">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - Otel Talep Yönetimi</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
-<body class="bg-light">
+<body>
     <header>
-        <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm mb-4">
+        <nav class="navbar navbar-expand-lg navbar-dark app-navbar shadow-sm mb-4">
             <div class="container">
-                <a class="navbar-brand fw-semibold" asp-controller="Home" asp-action="Index">Otel Talep Yönetimi</a>
+                <a class="navbar-brand fw-bold d-flex align-items-center gap-2" asp-controller="Home" asp-action="Index">
+                    <i class="bi bi-building-check text-info fs-5"></i>
+                    <span>Otel Talep Yönetimi</span>
+                </a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
                     <span class="navbar-toggler-icon"></span>
                 </button>
                 <div class="collapse navbar-collapse" id="mainNav">
-                    <ul class="navbar-nav me-auto">
+                    <ul class="navbar-nav me-auto gap-1 ms-lg-3">
                         @if (User.Identity?.IsAuthenticated == true)
                         {
                             <li class="nav-item">
-                                <a class="nav-link" asp-controller="Requests" asp-action="Index">Talepler</a>
+                                <a class="nav-link @(currentController == "Requests" ? "active" : "")"
+                                   asp-controller="Requests" asp-action="Index">
+                                    <i class="bi bi-list-task me-1"></i> Talepler
+                                </a>
                             </li>
                             @if (User.IsInRole(AppRoles.Admin))
                             {
                                 <li class="nav-item">
-                                    <a class="nav-link" asp-controller="Rooms" asp-action="Index">Odalar</a>
+                                    <a class="nav-link @(currentController == "Rooms" ? "active" : "")"
+                                       asp-controller="Rooms" asp-action="Index">
+                                        <i class="bi bi-door-open me-1"></i> Odalar
+                                    </a>
                                 </li>
                                 <li class="nav-item">
-                                    <a class="nav-link" asp-controller="Users" asp-action="Index">Personeller</a>
+                                    <a class="nav-link @(currentController == "Users" ? "active" : "")"
+                                       asp-controller="Users" asp-action="Index">
+                                        <i class="bi bi-people me-1"></i> Personeller
+                                    </a>
                                 </li>
                             }
                         }
@@ -37,24 +53,28 @@
                         @if (User.Identity?.IsAuthenticated == true)
                         {
                             <li class="nav-item">
-                                <span class="navbar-text text-light small">
-                                    @User.Identity.Name
-                                    <span class="badge @(User.IsInRole(AppRoles.Admin) ? "bg-warning text-dark" : "bg-info text-dark") ms-1">
+                                <span class="navbar-text text-light small d-flex align-items-center gap-2">
+                                    <i class="bi bi-person-circle text-secondary fs-6"></i>
+                                    <span>@User.Identity.Name</span>
+                                    <span class="badge @(User.IsInRole(AppRoles.Admin) ? "bg-warning text-dark" : "bg-info text-dark")">
                                         @(User.IsInRole(AppRoles.Admin) ? "Yönetici" : "Personel")
                                     </span>
                                 </span>
                             </li>
                             <li class="nav-item">
                                 <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
-                                    @Html.AntiForgeryToken()
-                                    <button type="submit" class="btn btn-outline-light btn-sm">Çıkış Yap</button>
+                                    <button type="submit" class="btn btn-outline-light btn-sm">
+                                        <i class="bi bi-box-arrow-right me-1"></i>Çıkış
+                                    </button>
                                 </form>
                             </li>
                         }
                         else
                         {
                             <li class="nav-item">
-                                <a class="btn btn-outline-light btn-sm" asp-controller="Account" asp-action="Login">Giriş Yap</a>
+                                <a class="btn btn-outline-light btn-sm" asp-controller="Account" asp-action="Login">
+                                    <i class="bi bi-box-arrow-in-right me-1"></i>Giriş Yap
+                                </a>
                             </li>
                         }
                     </ul>
@@ -63,25 +83,57 @@
         </nav>
     </header>
 
-    <div class="container pb-5">
+    <!-- Modern Floating Toast Container -->
+    <div id="toastContainer" class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090;">
         @if (TempData["Success"] is string successMsg)
         {
-            <div class="alert alert-success alert-dismissible fade show" role="alert">
-                @successMsg
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            <div class="toast app-toast align-items-center text-bg-success border-0" role="alert" aria-live="assertive" aria-atomic="true">
+                <div class="d-flex align-items-center px-1">
+                    <div class="toast-body d-flex align-items-center gap-2">
+                        <i class="bi bi-check-circle-fill fs-5"></i>
+                        <span>@successMsg</span>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Kapat"></button>
+                </div>
             </div>
         }
         @if (TempData["Error"] is string errorMsg)
         {
-            <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                @errorMsg
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            <div class="toast app-toast align-items-center text-bg-danger border-0" role="alert" aria-live="assertive" aria-atomic="true">
+                <div class="d-flex align-items-center px-1">
+                    <div class="toast-body d-flex align-items-center gap-2">
+                        <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                        <span>@errorMsg</span>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Kapat"></button>
+                </div>
             </div>
         }
+    </div>
 
+    <div class="container pb-5">
         <main role="main">
             @RenderBody()
         </main>
+    </div>
+
+    <!-- Modern Bootstrap Onay Modalı (tarayıcı confirm() yerine) -->
+    <div class="modal fade" id="confirmActionModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <div class="modal-body text-center p-4">
+                    <div class="text-danger mb-2">
+                        <i class="bi bi-exclamation-circle fs-1"></i>
+                    </div>
+                    <h5 id="confirmModalTitle" class="mb-2">İşlemi Onayla</h5>
+                    <p id="confirmModalMessage" class="text-muted small mb-4"></p>
+                    <div class="d-flex gap-2 justify-content-center">
+                        <button type="button" class="btn btn-light border flex-grow-1" data-bs-dismiss="modal">Vazgeç</button>
+                        <button type="button" id="confirmModalBtn" class="btn btn-danger flex-grow-1">Onayla</button>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>

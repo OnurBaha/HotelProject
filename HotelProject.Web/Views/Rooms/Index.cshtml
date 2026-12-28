@@ -51,15 +51,17 @@
                                         Linki Kopyala
                                     </button>
                                 </div>
-                                <div class="text-muted small text-truncate mt-1" style="max-width: 300px;" title="@room.GuestUrl">
-                                    @room.GuestUrl
+                                <div class="text-muted small mt-1" title="@room.GuestUrl">
+                                    <code class="text-secondary">/g/@room.AccessToken[..12]…</code>
                                 </div>
                             </td>
                             <td class="text-end">
                                 <div class="d-inline-flex gap-1">
                                     <a asp-action="Edit" asp-route-id="@room.Id" class="btn btn-sm btn-outline-secondary">Düzenle</a>
                                     <form asp-action="Delete" asp-route-id="@room.Id" method="post"
-                                          onsubmit="return confirm('Oda @room.RoomNumber silinsin mi?');">
+                                          data-confirm="Oda @room.RoomNumber kalıcı olarak silinecek. Emin misiniz?"
+                                          data-confirm-title="Odayı Sil"
+                                          data-confirm-btn="Evet, Sil">
                                         <button type="submit" class="btn btn-sm btn-outline-danger">Sil</button>
                                     </form>
                                 </div>
@@ -71,21 +73,3 @@
         </table>
     </div>
 </div>
-
-@section Scripts {
-    <script>
-        document.querySelectorAll('.copy-link-btn').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                const url = btn.getAttribute('data-url');
-                await navigator.clipboard.writeText(url);
-                const original = btn.textContent;
-                btn.textContent = 'Kopyalandı!';
-                btn.classList.replace('btn-outline-secondary', 'btn-success');
-                setTimeout(() => {
-                    btn.textContent = original;
-                    btn.classList.replace('btn-success', 'btn-outline-secondary');
-                }, 1500);
-            });
-        });
-    </script>
-}
