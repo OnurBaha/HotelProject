@@ -1,0 +1,110 @@
+﻿@model AdminDashboardViewModel
+@{
+    ViewData["Title"] = "Yönetici Özeti";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="mb-0">Yönetici Özet Ekranı</h3>
+        <div class="text-muted small">Otel oda taleplerinin anlık durumu ve kategori performansı</div>
+    </div>
+    <a asp-controller="Requests" asp-action="Index" class="btn btn-primary">
+        <i class="bi bi-list-task me-1"></i> Tüm Taleplere Git
+    </a>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted small fw-semibold">AÇIK TALEPLER</span>
+                    <i class="bi bi-hourglass-split text-primary fs-4"></i>
+                </div>
+                <div class="display-6 fw-bold text-primary">@Model.OpenRequestCount</div>
+                <div class="small text-muted mt-1">Yeni + Devam Ediyor</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+        <div class="card h-100 @(Model.OverdueRequestCount > 0 ? "border-danger" : "")">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted small fw-semibold">GECİKEN TALEPLER</span>
+                    <i class="bi bi-exclamation-octagon-fill text-danger fs-4"></i>
+                </div>
+                <div class="display-6 fw-bold text-danger">@Model.OverdueRequestCount</div>
+                <div class="small text-muted mt-1">Son tarihi geçmiş açık</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted small fw-semibold">ATANMAMIŞ AÇIK</span>
+                    <i class="bi bi-person-dash text-warning fs-4"></i>
+                </div>
+                <div class="display-6 fw-bold text-warning">@Model.UnassignedOpenCount</div>
+                <div class="small text-muted mt-1">Personel bekleyenler</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted small fw-semibold">TAMAMLANAN</span>
+                    <i class="bi bi-check-circle-fill text-success fs-4"></i>
+                </div>
+                <div class="display-6 fw-bold text-success">@Model.CompletedRequestCount</div>
+                <div class="small text-muted mt-1">Başarıyla kapatılanlar</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold"><i class="bi bi-bar-chart-line me-2 text-primary"></i>Kategoriye Göre Ortalama Tamamlanma Süresi</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Kategori</th>
+                    <th class="text-center">Açık Talep</th>
+                    <th class="text-center">Tamamlanan</th>
+                    <th class="text-end">Ort. Tamamlanma Süresi</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model.CategoryStats)
+                {
+                    <tr>
+                        <td class="fw-medium">
+                            <a asp-controller="Requests" asp-action="Index" asp-route-category="@item.Category"
+                               class="text-decoration-none text-dark">
+                                @item.Category.GetDisplayName()
+                            </a>
+                        </td>
+                        <td class="text-center">
+                            <span class="badge @(item.OpenCount > 0 ? "bg-warning text-dark" : "bg-light text-muted border")">
+                                @item.OpenCount
+                            </span>
+                        </td>
+                        <td class="text-center">
+                            <span class="badge @(item.CompletedCount > 0 ? "bg-success" : "bg-light text-muted border")">
+                                @item.CompletedCount
+                            </span>
+                        </td>
+                        <td class="text-end fw-semibold">@item.FormattedAverageDuration</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

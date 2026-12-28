@@ -14,6 +14,7 @@ public static class DependencyInjection
         services.AddScoped<IRoomService, RoomService>();
         services.AddScoped<IGuestRequestService, GuestRequestService>();
         services.AddScoped<IRequestService, RequestService>();
+        services.AddScoped<IDashboardService, DashboardService>();
         return services;
     }
 }

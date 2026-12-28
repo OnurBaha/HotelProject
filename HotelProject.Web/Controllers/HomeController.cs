@@ -8,9 +8,12 @@ public class HomeController : Controller
 {
     public IActionResult Index()
     {
-        return User.Identity?.IsAuthenticated == true
-            ? RedirectToAction("Index", "Requests")
-            : RedirectToAction("Login", "Account");
+        if (User.Identity?.IsAuthenticated != true)
+            return RedirectToAction("Login", "Account");
+
+        return User.IsInRole(HotelProject.Domain.Constants.AppRoles.Admin)
+            ? RedirectToAction("Index", "Dashboard")
+            : RedirectToAction("Index", "Requests");
     }
 
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
